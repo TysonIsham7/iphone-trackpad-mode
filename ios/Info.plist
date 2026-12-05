@@ -28,6 +28,8 @@
 	<array>
 		<string>_glasstap._udp</string>
 	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Connects to the Mac helper over Bluetooth when Wi-Fi is not available, and can run a one-time check of the system HID service.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Finds your Mac on the local network and sends pointer and keyboard input to it.</string>
 	<key>UIApplicationSceneManifest</key>

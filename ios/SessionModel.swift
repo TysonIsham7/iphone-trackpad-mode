@@ -19,8 +19,14 @@ final class SessionModel: ObservableObject {
     @Published var showExitSheet = false
     @Published var paused = false
     @Published var linkChoice: LinkChoice = .localNetwork
+    @Published var hidLog = ""
 
     let network = UDPClient()
+    private let keys = AppleKeychain()
+    private var channel: SecureChannel?
+    private var radio: PhonePeripheral?
+    private let hidProbe = HIDProbe()
+    private var carrier: InputLink { radio ?? network }
     private var sequence: UInt16 = 1
     private var outbox = Outbox()
     private var curve = PointerCurve()
@@ -76,8 +82,11 @@ final class SessionModel: ObservableObject {
 
     func useLocalNetwork() {
         linkChoice = .localNetwork
+        radio?.stop()
+        radio = nil
         paired = false
         helloSent = false
+        channel = nil
         macName = ""
         status = "Looking for a Mac on this network."
         network.useLocalNetwork()
@@ -87,27 +96,45 @@ final class SessionModel: ObservableObject {
         linkChoice = .bluetooth
         network.stop()
         paired = false
+        helloSent = false
+        channel = nil
         macName = ""
-        let link = UnavailableLink()
-        link.onState = { [weak self] state in
-            if case .failed(let message) = state {
-                self?.status = message
-            }
+        let radio = PhonePeripheral()
+        radio.onFrame = { [weak self] frame in
+            self?.receive(frame)
         }
-        link.start()
+        radio.onState = { [weak self] state in
+            self?.linkState(state)
+        }
+        radio.start()
+        self.radio = radio
+        status = "Waiting for the Mac over Bluetooth. Wi-Fi is not required."
+    }
+
+    func probeHID() {
+        radio?.stop()
+        hidLog = ""
+        hidProbe.onLog = { [weak self] line in
+            self?.hidLog += line + "\n"
+        }
+        hidProbe.start()
     }
 
     func confirmPair() {
-        guard PairingCode.isWellFormed(code) else {
-            status = "Enter the 6-digit code from the Mac."
-            return
-        }
-        guard networkIsReady else {
+        guard let channel else {
             status = "Connect to the Mac first."
             return
         }
-        sendNow(.pair(code))
-        status = "Checking the code against \(macName.isEmpty ? "the Mac" : macName)…"
+        guard PairingCode.isWellFormed(code) else {
+            status = "Enter the 6-digit code shown on the Mac."
+            return
+        }
+        guard let confirm = channel.confirmSAS(code) else {
+            status = "That code doesn't match \(macName.isEmpty ? "the Mac" : macName)."
+            return
+        }
+        carrier.send(confirm)
+        status = "Confirming with \(macName.isEmpty ? "the Mac" : macName)…"
     }
 
     func disconnect() {
@@ -117,6 +144,9 @@ final class SessionModel: ObservableObject {
         }
         paired = false
         helloSent = false
+        channel = nil
+        radio?.stop()
+        radio = nil
         macName = ""
         showExitSheet = false
         code = ""
@@ -207,10 +237,11 @@ final class SessionModel: ObservableObject {
             networkIsReady = true
             if !helloSent {
                 helloSent = true
-                sendNow(.hello(UIDevice.current.name))
+                channel = nil
+                ship(.hello(UIDevice.current.name))
             }
             if macName.isEmpty {
-                status = "Connected. Confirm the Mac's name, then enter its code."
+                status = "Connected. The Mac's name comes next, then its code."
             }
         case .searching:
             networkIsReady = false
@@ -227,20 +258,47 @@ final class SessionModel: ObservableObject {
     }
 
     private func receive(_ frame: InputFrame) {
+        if frame.kind == .sealed {
+            guard let inner = channel?.open(frame) else { return }
+            receiveClear(inner, trusted: true)
+            return
+        }
+        receiveClear(frame, trusted: false)
+    }
+
+    private func receiveClear(_ frame: InputFrame, trusted: Bool) {
         switch frame.kind {
-        case .hello, .paired:
+        case .hello:
             if !frame.text.isEmpty {
                 macName = frame.text
             }
-            if frame.kind == .paired {
-                paired = true
-                status = "Connected to \(macName). The code matches."
-            } else if !paired {
-                status = "This is \(macName). Enter the code shown on that Mac."
+            let fresh = SecureChannel(role: .phone, identity: keys.loadIdentity())
+            channel = fresh
+            carrier.send(fresh.makeOffer())
+            status = "This is \(macName). Enter the code it shows, unless this phone was already paired."
+        case .accept:
+            guard let channel else { return }
+            switch channel.takeAccept(frame, key: { [keys] in keys.loadKey(for: $0) }) {
+            case .send(let confirm):
+                carrier.send(confirm)
+                status = "Restoring the saved pairing with \(macName)…"
+            case .needCode:
+                status = "Enter the 6-digit code shown on \(macName)."
+            case .live, .failed:
+                status = "The Mac didn't authenticate. Connect again."
             }
         case .reject:
             paired = false
-            status = "That code doesn't match \(macName.isEmpty ? "the Mac" : macName). Look again and retry."
+            status = "The Mac rejected the pairing. Connect again."
+        case .paired where trusted:
+            if let channel, let key = channel.longTermToStore, !channel.peerIdentity.isEmpty {
+                keys.saveKey(key, for: channel.peerIdentity)
+            }
+            if !frame.text.isEmpty {
+                macName = frame.text
+            }
+            paired = true
+            status = "Connected to \(macName). The link is encrypted."
         default:
             break
         }
@@ -364,10 +422,19 @@ final class SessionModel: ObservableObject {
             return
         }
         for frame in frames {
-            if !paired && frame.kind != .hello && frame.kind != .pair && frame.kind != .goodbye {
+            if !paired && frame.kind != .hello && frame.kind != .goodbye {
                 continue
             }
-            network.send(frame)
+            ship(frame)
+        }
+    }
+
+    private func ship(_ frame: InputFrame) {
+        if let channel, channel.isLive {
+            guard let sealed = channel.seal(frame) else { return }
+            carrier.send(sealed)
+        } else {
+            carrier.send(frame)
         }
     }
 

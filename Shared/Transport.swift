@@ -5,7 +5,7 @@ enum LinkChoice: Equatable {
     case localNetwork
     /// A host and UDP port. Use this for a Tailscale address or any other IP path.
     case address(host: String, port: UInt16)
-    /// Reserved. An iOS app cannot advertise the HID service, so this link does not connect.
+    /// Custom GATT link. Not the system HID service.
     case bluetooth
 }
 

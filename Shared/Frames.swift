@@ -12,6 +12,10 @@ enum FrameKind: UInt8 {
     case reject = 9
     case goodbye = 10
     case text = 11
+    case offer = 12
+    case accept = 13
+    case confirm = 14
+    case sealed = 15
 }
 
 enum ScrollPhase: UInt8 {
@@ -34,8 +38,14 @@ enum LinkConstants {
     static let serviceType = "_glasstap._udp"
     static let port: UInt16 = 49710
     static let maxTextBytes = 64
+    static let maxBlobBytes = 1200
     static let magic: UInt8 = 0xA7
     static let version: UInt8 = 1
+    /// Custom GATT service. This is not the Bluetooth HID service.
+    static let bleService = "F3C1A8E0-5B14-4D7A-9C21-6E0B4A71D2C8"
+    static let blePhoneToMac = "F3C1A8E0-5B14-4D7A-9C21-6E0B4A71D2C9"
+    static let bleMacToPhone = "F3C1A8E0-5B14-4D7A-9C21-6E0B4A71D2CA"
+    static let hidService = "1812"
 }
 
 enum SequenceOrder {
@@ -58,6 +68,7 @@ struct InputFrame: Equatable {
     var keyCode: UInt16 = 0
     var phase: ScrollPhase = .changed
     var text: String = ""
+    var bytes: Data = Data()
 
     var predicted: Bool {
         get { flags & 1 != 0 }
@@ -154,6 +165,10 @@ struct InputFrame: Equatable {
                 return nil
             }
             data.append(bytes)
+        case .offer, .accept, .confirm, .sealed:
+            guard bytes.count <= LinkConstants.maxBlobBytes else { return nil }
+            data.appendLE(UInt16(bytes.count))
+            data.append(bytes)
         }
         return data
     }
@@ -196,6 +211,9 @@ struct InputFrame: Equatable {
         case .pair:
             guard let text = reader.string(6), PairingCode.isWellFormed(text), reader.isAtEnd else { return nil }
             frame.text = text
+        case .offer, .accept, .confirm, .sealed:
+            guard let count = reader.u16(), let blob = reader.bytes(Int(count)), reader.isAtEnd else { return nil }
+            frame.bytes = blob
         }
         return frame
     }
@@ -243,10 +261,15 @@ private struct FrameReader {
     }
 
     mutating func string(_ count: Int) -> String? {
+        guard let slice = bytes(count) else { return nil }
+        return String(data: slice, encoding: .utf8)
+    }
+
+    mutating func bytes(_ count: Int) -> Data? {
         guard count >= 0, index + count <= data.count else { return nil }
         let slice = data.subdata(in: index..<(index + count))
         index += count
-        return String(data: slice, encoding: .utf8)
+        return slice
     }
 }
 

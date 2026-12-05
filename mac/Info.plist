@@ -30,6 +30,8 @@
 	</array>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Listens for a phone that is sending pointer and keyboard input over Bluetooth.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Receives pointer and keyboard events from a paired phone on the local network.</string>
 </dict>

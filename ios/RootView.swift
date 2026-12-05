@@ -108,7 +108,7 @@ struct PairingView: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Sign in")
                     .font(.system(size: 28, weight: .semibold))
-                Text("Pair this phone with a Mac. The name and the 6-digit code have to match on both screens.")
+                Text("Pair this phone with a Mac. The name and the 6-digit code have to match. The code never leaves this phone; it only confirms the encrypted link.")
                     .font(.system(size: 15))
                     .foregroundStyle(.white.opacity(0.72))
 
@@ -132,6 +132,10 @@ struct PairingView: View {
                         .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                     Button("Connect") { model.connectAddress() }
                         .buttonStyle(QuietButton())
+                } else if model.linkChoice == .bluetooth {
+                    Text("Bluetooth uses a private service, not the system keyboard service. The Mac helper has to be running.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.white.opacity(0.6))
                 } else if model.linkChoice == .localNetwork {
                     if model.macs.isEmpty {
                         Text("No Macs yet. Open the menu-bar helper on the Mac, on the same network.")
@@ -182,8 +186,19 @@ struct PairingView: View {
                     .foregroundStyle(.white.opacity(0.7))
 
                 if model.paired {
-                    Text("Code \(model.code) matches \(model.macName).")
+                    Text("Encrypted link to \(model.macName).")
                         .font(.system(size: 15, weight: .medium))
+                }
+
+                Button("Check system HID (debug)") { model.probeHID() }
+                    .font(.system(size: 13, weight: .medium))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white.opacity(0.55))
+                if !model.hidLog.isEmpty {
+                    Text(model.hidLog)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .textSelection(.enabled)
                 }
             }
             .padding(.leading, 52)

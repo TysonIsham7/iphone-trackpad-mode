@@ -8,8 +8,17 @@ let package = Package(
     products: [
         .library(name: "TrackpadCore", targets: ["TrackpadCore"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.8.0"),
+    ],
     targets: [
-        .target(name: "TrackpadCore", path: "Shared"),
+        .target(
+            name: "TrackpadCore",
+            dependencies: [
+                .product(name: "Crypto", package: "swift-crypto"),
+            ],
+            path: "Shared"
+        ),
         .testTarget(
             name: "TrackpadCoreTests",
             dependencies: ["TrackpadCore"],

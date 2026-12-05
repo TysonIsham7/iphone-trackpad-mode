@@ -16,18 +16,21 @@ struct HelperMain {
 
 final class HelperController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let server = UDPServer()
+    private let radio = MacCentral()
     private let injector = EventInjector()
-    private var gate: PairingGate
+    private let keys = AppleKeychain()
+    private var channels: [String: SecureChannel] = [:]
     private let macName: String
     private var statusItem: NSStatusItem?
     private var phoneName = ""
     private var paired = false
+    private var displayedCode = "------"
     private var listenNote = "Starting…"
+    private var bleNote = "Bluetooth idle"
     private var accessNote = "Checking Accessibility…"
 
     override init() {
         macName = Host.current().localizedName ?? "Mac"
-        gate = PairingGate(code: PairingCode.generate())
         super.init()
     }
 
@@ -53,7 +56,14 @@ final class HelperController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server.onError = { [weak self] message in
             self?.listenNote = message
         }
+        radio.onFrame = { [weak self] peer, frame in
+            self?.receive(frame, from: "ble:" + peer)
+        }
+        radio.onNote = { [weak self] note in
+            self?.bleNote = note
+        }
         server.start(named: macName)
+        radio.start()
         refreshAccess()
     }
 
@@ -61,17 +71,18 @@ final class HelperController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshAccess()
         menu.removeAllItems()
         menu.addItem(titleItem("This Mac: \(macName)"))
-        menu.addItem(codeItem(gate.code))
+        menu.addItem(codeItem(displayedCode))
         let state: String
         if paired {
-            state = phoneName.isEmpty ? "Paired" : "Paired with \(phoneName)"
+            state = phoneName.isEmpty ? "Paired. Link encrypted." : "Paired with \(phoneName). Link encrypted."
         } else if phoneName.isEmpty {
-            state = "Waiting for the phone to confirm this code"
+            state = "Code appears here when a phone connects."
         } else {
-            state = "\(phoneName) is connected. Waiting for the code."
+            state = "\(phoneName) is connected. Compare this code on the phone."
         }
         menu.addItem(titleItem(state))
         menu.addItem(titleItem(listenNote))
+        menu.addItem(titleItem(bleNote))
         menu.addItem(.separator())
         menu.addItem(item("New code", action: #selector(newCode)))
         menu.addItem(titleItem(accessNote))
@@ -81,42 +92,74 @@ final class HelperController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func receive(_ frame: InputFrame, from peer: String) {
-        if frame.kind == .hello, !frame.text.isEmpty {
-            phoneName = frame.text
-        }
-        let decision = gate.receive(kind: frame.kind, peer: peer, attempt: frame.text)
-        switch decision {
-        case .replyHello:
-            server.send(.hello(macName), to: peer)
-        case .paired:
-            paired = true
-            server.send(.paired(macName), to: peer)
-        case .reject:
-            paired = gate.peer != nil
-            server.send(.reject(), to: peer)
-        case .rotateCode:
-            paired = false
-            phoneName = ""
-            gate.replaceCode(PairingCode.generate())
-            server.send(.reject(), to: peer)
-        case .acceptInput:
-            injector.apply(frame)
-            if frame.kind == .releaseAll {
+        if frame.kind == .sealed {
+            guard let inner = channels[peer]?.open(frame) else { return }
+            if inner.kind == .goodbye {
+                dropPeer(peer)
+                return
+            }
+            injector.apply(inner)
+            if inner.kind == .releaseAll {
                 injector.releaseAll()
             }
-        case .ignore:
-            if frame.kind == .goodbye, gate.peer == nil {
-                paired = false
-                phoneName = ""
-            }
+            return
         }
+        switch frame.kind {
+        case .hello:
+            if !frame.text.isEmpty {
+                phoneName = frame.text
+            }
+            reply(.hello(macName), to: peer)
+        case .offer:
+            let channel = SecureChannel(role: .mac, identity: keys.loadIdentity())
+            channels[peer] = channel
+            guard let accept = channel.acceptOffer(frame, key: { [keys] in keys.loadKey(for: $0) }) else {
+                reply(.reject(), to: peer)
+                return
+            }
+            displayedCode = channel.expectsCode ? (channel.sas ?? "------") : "saved"
+            reply(accept, to: peer)
+        case .confirm:
+            guard let channel = channels[peer], channel.takeConfirm(frame) else {
+                reply(.reject(), to: peer)
+                return
+            }
+            if let key = channel.longTermToStore, !channel.peerIdentity.isEmpty {
+                keys.saveKey(key, for: channel.peerIdentity)
+            }
+            paired = true
+            if let sealed = channel.seal(.paired(macName)) {
+                reply(sealed, to: peer)
+            }
+        default:
+            break
+        }
+    }
+
+    private func reply(_ frame: InputFrame, to peer: String) {
+        if peer.hasPrefix("ble:") {
+            radio.send(frame, to: String(peer.dropFirst(4)))
+        } else {
+            server.send(frame, to: peer)
+        }
+    }
+
+    private func dropPeer(_ peer: String) {
+        channels[peer] = nil
+        paired = channels.values.contains { $0.isLive }
+        if !paired {
+            phoneName = ""
+            displayedCode = "------"
+        }
+        injector.releaseAll()
     }
 
     @objc private func newCode() {
         injector.releaseAll()
+        channels.removeAll()
         paired = false
         phoneName = ""
-        gate.replaceCode(PairingCode.generate())
+        displayedCode = "------"
     }
 
     @objc private func openAccessibility() {

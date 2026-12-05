@@ -82,7 +82,7 @@ struct PairingGate {
             return .ignore
         case .move, .button, .scroll, .key, .text, .releaseAll:
             return self.peer == peer ? .acceptInput : .ignore
-        case .paired, .reject:
+        case .paired, .reject, .offer, .accept, .confirm, .sealed:
             return .ignore
         }
     }
