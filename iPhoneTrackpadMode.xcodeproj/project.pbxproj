@@ -18,6 +18,7 @@
 		7B9714B2872D3A642FC00F23 /* SessionCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F01E4A4352AFDBD1D2A8371 /* SessionCrypto.swift */; };
 		C0BB649596EBC7D1CEF0336C /* Transport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7EC5184380E183219B1A640 /* Transport.swift */; };
 		E0DB02DBD38E85F61D1D2792 /* Types.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CBC014BA84D1B99C47E84A5 /* Types.swift */; };
+		C4E8A1B07D9F4E2A8B6C1D31 /* BLEReconnect.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E8A1B07D9F4E2A8B6C1D30 /* BLEReconnect.swift */; };
 		4B762259FCFC8FCE2E9F40B5 /* HIDProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADE8A88CABBF4BEA851C28BA /* HIDProbe.swift */; };
 		0D515FC0482F150E7A0FAC84 /* KeyboardSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = C62BAC2A0D3A12679BCA7FB3 /* KeyboardSurface.swift */; };
 		18AA0C1D2EE778F6EF04B70F /* PhonePeripheral.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F84FFEFCE0384E7583204B2 /* PhonePeripheral.swift */; };
@@ -38,6 +39,7 @@
 		5B8C7E19576E4E6B44697C9D /* SessionCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F01E4A4352AFDBD1D2A8371 /* SessionCrypto.swift */; };
 		1EFA72E95194EE48769C937D /* Transport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7EC5184380E183219B1A640 /* Transport.swift */; };
 		326FB53BD754212EA4D4D3A8 /* Types.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CBC014BA84D1B99C47E84A5 /* Types.swift */; };
+		C4E8A1B07D9F4E2A8B6C1D32 /* BLEReconnect.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E8A1B07D9F4E2A8B6C1D30 /* BLEReconnect.swift */; };
 		ACCB7E5A8C99BC38E6D32F11 /* EventInjector.swift in Sources */ = {isa = PBXBuildFile; fileRef = D377532FED05720FE3069046 /* EventInjector.swift */; };
 		A2D6770889BD12FEFF8896DF /* HelperMain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F1D355FA125540CF534A51B /* HelperMain.swift */; };
 		442413242E0699766C8A1332 /* MacCentral.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAB65286E3540F4BB58FB59F /* MacCentral.swift */; };
@@ -57,6 +59,7 @@
 		6F01E4A4352AFDBD1D2A8371 /* SessionCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/SessionCrypto.swift"; sourceTree = "<group>"; };
 		C7EC5184380E183219B1A640 /* Transport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/Transport.swift"; sourceTree = "<group>"; };
 		6CBC014BA84D1B99C47E84A5 /* Types.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/Types.swift"; sourceTree = "<group>"; };
+		C4E8A1B07D9F4E2A8B6C1D30 /* BLEReconnect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/BLEReconnect.swift"; sourceTree = "<group>"; };
 		ADE8A88CABBF4BEA851C28BA /* HIDProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ios/HIDProbe.swift"; sourceTree = "<group>"; };
 		C62BAC2A0D3A12679BCA7FB3 /* KeyboardSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ios/KeyboardSurface.swift"; sourceTree = "<group>"; };
 		6F84FFEFCE0384E7583204B2 /* PhonePeripheral.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ios/PhonePeripheral.swift"; sourceTree = "<group>"; };
@@ -106,6 +109,7 @@
 				6F01E4A4352AFDBD1D2A8371 /* SessionCrypto.swift */,
 				C7EC5184380E183219B1A640 /* Transport.swift */,
 				6CBC014BA84D1B99C47E84A5 /* Types.swift */,
+				C4E8A1B07D9F4E2A8B6C1D30 /* BLEReconnect.swift */,
 				ADE8A88CABBF4BEA851C28BA /* HIDProbe.swift */,
 				C62BAC2A0D3A12679BCA7FB3 /* KeyboardSurface.swift */,
 				6F84FFEFCE0384E7583204B2 /* PhonePeripheral.swift */,
@@ -213,6 +217,7 @@
 				7B9714B2872D3A642FC00F23 /* SessionCrypto.swift in Sources */,
 				C0BB649596EBC7D1CEF0336C /* Transport.swift in Sources */,
 				E0DB02DBD38E85F61D1D2792 /* Types.swift in Sources */,
+				C4E8A1B07D9F4E2A8B6C1D31 /* BLEReconnect.swift in Sources */,
 				4B762259FCFC8FCE2E9F40B5 /* HIDProbe.swift in Sources */,
 				0D515FC0482F150E7A0FAC84 /* KeyboardSurface.swift in Sources */,
 				18AA0C1D2EE778F6EF04B70F /* PhonePeripheral.swift in Sources */,
@@ -240,6 +245,7 @@
 				5B8C7E19576E4E6B44697C9D /* SessionCrypto.swift in Sources */,
 				1EFA72E95194EE48769C937D /* Transport.swift in Sources */,
 				326FB53BD754212EA4D4D3A8 /* Types.swift in Sources */,
+				C4E8A1B07D9F4E2A8B6C1D32 /* BLEReconnect.swift in Sources */,
 				ACCB7E5A8C99BC38E6D32F11 /* EventInjector.swift in Sources */,
 				A2D6770889BD12FEFF8896DF /* HelperMain.swift in Sources */,
 				442413242E0699766C8A1332 /* MacCentral.swift in Sources */,
