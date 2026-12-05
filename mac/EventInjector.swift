@@ -61,7 +61,7 @@ final class EventInjector {
         ) else { return }
         event.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx))
         event.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy))
-        CGEventPost(tap: .cghidEventTap, event: event)
+        event.post(tap: .cghidEventTap)
     }
 
     private func click(_ button: CGMouseButton, down: Bool) {
@@ -88,7 +88,7 @@ final class EventInjector {
             mouseCursorPosition: location,
             mouseButton: button
         ) else { return }
-        CGEventPost(tap: .cghidEventTap, event: event)
+        event.post(tap: .cghidEventTap)
     }
 
     /// Finger-up (negative dy from the phone) becomes an upward scroll.
@@ -118,7 +118,7 @@ final class EventInjector {
         case .momentum:
             event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 2)
         }
-        CGEventPost(tap: .cghidEventTap, event: event)
+        event.post(tap: .cghidEventTap)
     }
 
     private func key(code: UInt16, down: Bool, flags: KeyFlags) {
@@ -134,7 +134,7 @@ final class EventInjector {
     private func postKey(code: CGKeyCode, down: Bool, flags: KeyFlags) {
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return }
         event.flags = cgFlags(flags)
-        CGEventPost(tap: .cghidEventTap, event: event)
+        event.post(tap: .cghidEventTap)
     }
 
     private func insert(_ text: String) {
@@ -145,8 +145,8 @@ final class EventInjector {
         units.withUnsafeBufferPointer { buffer in
             down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: buffer.baseAddress)
         }
-        CGEventPost(tap: .cghidEventTap, event: down)
-        CGEventPost(tap: .cghidEventTap, event: up)
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
     }
 
     private func cgFlags(_ flags: KeyFlags) -> CGEventFlags {
