@@ -106,6 +106,9 @@ final class SessionModel: ObservableObject {
         radio.onState = { [weak self] state in
             self?.linkState(state)
         }
+        radio.onServiceReset = { [weak self] in
+            self?.prepareBluetoothHello()
+        }
         radio.start()
         self.radio = radio
         status = "Waiting for the Mac over Bluetooth. Wi-Fi is not required."
@@ -190,6 +193,12 @@ final class SessionModel: ObservableObject {
         paused = false
     }
 
+    /// Advertising stops while the app is backgrounded. Put the service back and run hello again.
+    func restoreBluetoothLink() {
+        guard linkChoice == .bluetooth else { return }
+        radio?.republish()
+    }
+
     func ingest(_ outputs: [GestureOutput], sampleDT: Double) {
         guard gestureLive else { return }
         for output in outputs {
@@ -238,7 +247,13 @@ final class SessionModel: ObservableObject {
             if !helloSent {
                 helloSent = true
                 channel = nil
+                if linkChoice == .bluetooth {
+                    paired = false
+                }
                 ship(.hello(UIDevice.current.name))
+                if linkChoice == .bluetooth, !macName.isEmpty {
+                    status = "Reconnecting to \(macName)…"
+                }
             }
             if macName.isEmpty {
                 status = "Connected. The Mac's name comes next, then its code."
@@ -251,6 +266,10 @@ final class SessionModel: ObservableObject {
         case .failed(let message):
             networkIsReady = false
             helloSent = false
+            if linkChoice == .bluetooth {
+                channel = nil
+                paired = false
+            }
             status = message
         case .idle:
             networkIsReady = false
@@ -435,6 +454,15 @@ final class SessionModel: ObservableObject {
             carrier.send(sealed)
         } else {
             carrier.send(frame)
+        }
+    }
+
+    private func prepareBluetoothHello() {
+        helloSent = false
+        channel = nil
+        paired = false
+        if !macName.isEmpty {
+            status = "Reconnecting to \(macName)…"
         }
     }
 

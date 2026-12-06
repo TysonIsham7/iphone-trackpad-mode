@@ -62,6 +62,9 @@ final class HelperController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         radio.onNote = { [weak self] note in
             self?.bleNote = note
         }
+        radio.onPeerLost = { [weak self] peer in
+            self?.dropPeer("ble:" + peer)
+        }
         server.start(named: macName)
         radio.start()
         refreshAccess()
@@ -75,6 +78,8 @@ final class HelperController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let state: String
         if paired {
             state = phoneName.isEmpty ? "Paired. Link encrypted." : "Paired with \(phoneName). Link encrypted."
+        } else if displayedCode == "saved" {
+            state = phoneName.isEmpty ? "Restoring a saved pairing." : "Restoring the saved pairing with \(phoneName)."
         } else if phoneName.isEmpty {
             state = "Code appears here when a phone connects."
         } else {
@@ -111,13 +116,23 @@ final class HelperController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             reply(.hello(macName), to: peer)
         case .offer:
+            // A reconnect runs hello/offer again. Replace whatever channel this peer had.
+            if channels[peer]?.isLive == true {
+                injector.releaseAll()
+            }
             let channel = SecureChannel(role: .mac, identity: keys.loadIdentity())
             channels[peer] = channel
             guard let accept = channel.acceptOffer(frame, key: { [keys] in keys.loadKey(for: $0) }) else {
+                channels[peer] = nil
+                paired = channels.values.contains { $0.isLive }
+                if !paired {
+                    displayedCode = "------"
+                }
                 reply(.reject(), to: peer)
                 return
             }
-            displayedCode = channel.expectsCode ? (channel.sas ?? "------") : "saved"
+            displayedCode = MacOfferCode.menuCode(expectsCode: channel.expectsCode, sas: channel.sas)
+            paired = channels.values.contains { $0.isLive }
             reply(accept, to: peer)
         case .confirm:
             guard let channel = channels[peer], channel.takeConfirm(frame) else {

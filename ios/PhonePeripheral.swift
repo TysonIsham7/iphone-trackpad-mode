@@ -7,6 +7,9 @@ final class PhonePeripheral: NSObject, InputLink, CBPeripheralManagerDelegate {
     var onFrame: ((InputFrame) -> Void)?
     var onState: ((LinkState) -> Void)?
 
+    /// The GATT database was replaced. The session should send hello again once a Mac subscribes.
+    var onServiceReset: (() -> Void)?
+
     private var manager: CBPeripheralManager?
     private var notify: CBMutableCharacteristic?
     private var framer = BLEFramer()
@@ -30,6 +33,12 @@ final class PhonePeripheral: NSObject, InputLink, CBPeripheralManagerDelegate {
         onState?(.idle)
     }
 
+    /// Put the service back on the air. iOS drops advertising while the app is backgrounded.
+    func republish() {
+        guard let manager, manager.state == .poweredOn else { return }
+        publish(manager)
+    }
+
     func send(_ frame: InputFrame) {
         guard let data = frame.encode() else { return }
         queue.append(data)
@@ -38,9 +47,19 @@ final class PhonePeripheral: NSObject, InputLink, CBPeripheralManagerDelegate {
 
     func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
         guard peripheral.state == .poweredOn else {
+            subscribed = false
             onState?(.failed("Bluetooth is \(Self.describe(peripheral.state))."))
             return
         }
+        publish(peripheral)
+    }
+
+    private func publish(_ peripheral: CBPeripheralManager) {
+        subscribed = false
+        queue.removeAll()
+        framer = BLEFramer()
+        chunkSize = 180
+        onServiceReset?()
         let inbound = CBMutableCharacteristic(
             type: CBUUID(string: LinkConstants.bleMacToPhone),
             properties: [.writeWithoutResponse],
@@ -56,6 +75,7 @@ final class PhonePeripheral: NSObject, InputLink, CBPeripheralManagerDelegate {
         notify = outbound
         let service = CBMutableService(type: CBUUID(string: LinkConstants.bleService), primary: true)
         service.characteristics = [inbound, outbound]
+        peripheral.stopAdvertising()
         peripheral.removeAllServices()
         peripheral.add(service)
     }
@@ -83,6 +103,7 @@ final class PhonePeripheral: NSObject, InputLink, CBPeripheralManagerDelegate {
         didSubscribeTo characteristic: CBCharacteristic
     ) {
         subscribed = true
+        framer = BLEFramer()
         onState?(.ready)
         flush()
     }
@@ -93,6 +114,8 @@ final class PhonePeripheral: NSObject, InputLink, CBPeripheralManagerDelegate {
         didUnsubscribeFrom characteristic: CBCharacteristic
     ) {
         subscribed = false
+        queue.removeAll()
+        framer = BLEFramer()
         onState?(.failed("The Mac disconnected."))
     }
 

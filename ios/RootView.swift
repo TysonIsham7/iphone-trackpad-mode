@@ -4,6 +4,7 @@ import UIKit
 struct RootView: View {
     @ObservedObject var model: SessionModel
     @Environment(\.scenePhase) private var scenePhase
+    @State private var wantsBluetoothRestore = false
 
     var body: some View {
         GeometryReader { geo in
@@ -27,7 +28,14 @@ struct RootView: View {
                 .preferredColorScheme(.dark)
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                wantsBluetoothRestore = true
+            }
             if phase == .active {
+                if wantsBluetoothRestore {
+                    wantsBluetoothRestore = false
+                    model.restoreBluetoothLink()
+                }
                 model.resumeInput()
             } else {
                 model.pauseInput()
