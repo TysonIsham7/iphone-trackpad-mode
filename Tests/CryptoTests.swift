@@ -74,6 +74,99 @@ final class CryptoTests: XCTestCase {
         XCTAssertFalse(window.accept(1))
     }
 
+    func testHybridRoundTripAgreesOnSessionKeys() throws {
+        try XCTSkipUnless(SecureChannel.platformOffersHybrid)
+        let phone = SecureChannel(role: .phone, identity: "phone-1")
+        let mac = SecureChannel(role: .mac, identity: "mac-1")
+        XCTAssertTrue(phone.hybridAvailable)
+        XCTAssertTrue(mac.hybridAvailable)
+
+        let offer = phone.makeOffer()
+        XCTAssertEqual(offer.bytes.first, PairingWire.version)
+        XCTAssertEqual(offer.bytes[1] & PairingWire.flagSupportsHybrid, PairingWire.flagSupportsHybrid)
+        XCTAssertEqual(offer.bytes[1] & PairingWire.flagUsesHybrid, PairingWire.flagUsesHybrid)
+        let accept = try XCTUnwrap(mac.acceptOffer(offer, key: { _ in nil }))
+        XCTAssertEqual(accept.bytes[1] & PairingWire.flagUsesHybrid, PairingWire.flagUsesHybrid)
+        XCTAssertEqual(phone.takeAccept(accept, key: { _ in nil }), .needCode)
+        let sas = try XCTUnwrap(phone.sas)
+        XCTAssertTrue(mac.takeConfirm(try XCTUnwrap(phone.confirmSAS(sas))))
+
+        XCTAssertEqual(phone.negotiated, .hybrid)
+        XCTAssertEqual(mac.negotiated, .hybrid)
+        XCTAssertEqual(phone.negotiationNote, PairingWire.hybridNote)
+        XCTAssertEqual(mac.negotiationNote, PairingWire.hybridNote)
+        XCTAssertEqual(phone.longTermToStore, mac.longTermToStore)
+        XCTAssertTrue(phone.hasSameSessionKeys(as: mac))
+
+        let move = InputFrame.move(dx: 1, dy: 2)
+        XCTAssertEqual(mac.open(try XCTUnwrap(phone.seal(move))), move)
+        let back = InputFrame.move(dx: -3, dy: 4)
+        XCTAssertEqual(phone.open(try XCTUnwrap(mac.seal(back))), back)
+
+        let chunks = BLEFramer.split(offer.bytes, chunkSize: 20)
+        XCTAssertGreaterThan(chunks.count, 1)
+        var framer = BLEFramer()
+        var joined: Data?
+        for chunk in chunks {
+            joined = framer.append(chunk)
+        }
+        XCTAssertEqual(joined, offer.bytes)
+    }
+
+    func testClassicalFallbackWhenOneSideCannotDoHybrid() throws {
+        let phone = SecureChannel(role: .phone, identity: "phone-1")
+        let mac = SecureChannel(role: .mac, identity: "mac-1", hybridAvailable: false)
+        let accept = try XCTUnwrap(mac.acceptOffer(phone.makeOffer(), key: { _ in nil }))
+        XCTAssertEqual(accept.bytes[1] & PairingWire.flagUsesHybrid, 0)
+        XCTAssertEqual(phone.takeAccept(accept, key: { _ in nil }), .needCode)
+        let sas = try XCTUnwrap(phone.sas)
+        XCTAssertTrue(mac.takeConfirm(try XCTUnwrap(phone.confirmSAS(sas))))
+        XCTAssertEqual(phone.negotiated, .classical)
+        XCTAssertEqual(mac.negotiated, .classical)
+        XCTAssertEqual(phone.negotiationNote, PairingWire.fallbackNote)
+        XCTAssertEqual(mac.negotiationNote, PairingWire.fallbackNote)
+        XCTAssertEqual(phone.longTermToStore, mac.longTermToStore)
+        XCTAssertTrue(phone.hasSameSessionKeys(as: mac))
+        let move = InputFrame.move(dx: 8, dy: 0)
+        XCTAssertEqual(mac.open(try XCTUnwrap(phone.seal(move))), move)
+
+        let oldPhone = SecureChannel(role: .phone, identity: "phone-1", hybridAvailable: false)
+        let newMac = SecureChannel(role: .mac, identity: "mac-1")
+        let oldOffer = oldPhone.makeOffer()
+        XCTAssertEqual(oldOffer.bytes[1] & PairingWire.flagSupportsHybrid, 0)
+        let oldAccept = try XCTUnwrap(newMac.acceptOffer(oldOffer, key: { _ in nil }))
+        XCTAssertEqual(oldPhone.takeAccept(oldAccept, key: { _ in nil }), .needCode)
+        let oldSAS = try XCTUnwrap(oldPhone.sas)
+        XCTAssertTrue(newMac.takeConfirm(try XCTUnwrap(oldPhone.confirmSAS(oldSAS))))
+        XCTAssertEqual(oldPhone.negotiated, .classical)
+        XCTAssertEqual(newMac.negotiated, .classical)
+        XCTAssertEqual(oldPhone.negotiationNote, PairingWire.fallbackNote)
+        XCTAssertEqual(newMac.negotiationNote, PairingWire.fallbackNote)
+        XCTAssertTrue(oldPhone.hasSameSessionKeys(as: newMac))
+    }
+
+    func testDowngradeRefusedWhenBothSupportHybrid() throws {
+        try XCTSkipUnless(SecureChannel.platformOffersHybrid)
+        let phone = SecureChannel(role: .phone, identity: "phone-1")
+        let classicalMac = SecureChannel(role: .mac, identity: "mac-1", hybridAvailable: false)
+        let accept = try XCTUnwrap(classicalMac.acceptOffer(phone.makeOffer(), key: { _ in nil }))
+        var forged = accept
+        forged.bytes[1] |= PairingWire.flagSupportsHybrid
+        XCTAssertEqual(forged.bytes[1] & PairingWire.flagUsesHybrid, 0)
+        XCTAssertEqual(phone.takeAccept(forged, key: { _ in nil }), .failed)
+        XCTAssertFalse(phone.isLive)
+        XCTAssertNil(phone.sas)
+        XCTAssertEqual(phone.negotiationNote, PairingWire.downgradeNote)
+
+        let hybridMac = SecureChannel(role: .mac, identity: "mac-1")
+        var classicalOffer = SecureChannel(role: .phone, identity: "phone-1", hybridAvailable: false).makeOffer()
+        classicalOffer.bytes[1] |= PairingWire.flagSupportsHybrid
+        XCTAssertEqual(classicalOffer.bytes[1] & PairingWire.flagUsesHybrid, 0)
+        XCTAssertNil(hybridMac.acceptOffer(classicalOffer, key: { _ in nil }))
+        XCTAssertNil(hybridMac.negotiated)
+        XCTAssertEqual(hybridMac.negotiationNote, PairingWire.downgradeNote)
+    }
+
     func testBLEFramerRoundTrip() {
         let payload = Data((0..<50).map { UInt8($0) })
         let chunks = BLEFramer.split(payload, chunkSize: 8)

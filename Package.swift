@@ -9,7 +9,8 @@ let package = Package(
         .library(name: "TrackpadCore", targets: ["TrackpadCore"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.8.0"),
+        // 5.2 has X-Wing (ML-KEM-768 + X25519) and rejects a short ciphertext.
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "5.2.0"),
     ],
     targets: [
         .target(

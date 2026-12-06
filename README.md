@@ -42,7 +42,7 @@ touches / keys
        | UDP (Bonjour or a typed address) or custom GATT
 ```
 
-Shared code in `Shared/` is the packet format, the X25519 handshake, the acceleration curve, and the gesture decisions. `ios/` is the phone app. `mac/` is the helper. The Xcode project compiles the shared files into both apps. CryptoKit is used on Apple. Tests link swift-crypto so the same code runs on Linux.
+Shared code in `Shared/` is the packet format, the pairing handshake, the acceleration curve, and the gesture decisions. `ios/` is the phone app. `mac/` is the helper. The Xcode project compiles the shared files into both apps. CryptoKit is used on Apple. Tests link swift-crypto so the same code runs on Linux.
 
 ### Transport
 
@@ -56,13 +56,28 @@ Network.framework TLS-PSK was the other candidate. It is a poor fit here: a 6-di
 
 ### Encryption
 
-1. The phone and the Mac exchange X25519 public keys (CryptoKit on Apple, the same API from swift-crypto in tests).
-2. Both derive a 6-digit short authentication string from the shared secret and the transcript. The Mac shows it. The person types it on the phone. The digits are compared locally and are not a field in any packet.
-3. Each side then sends a 16-byte HMAC over the transcript, under a key derived from the X25519 secret. A mismatched code, or a substituted key, fails this check.
-4. Pointer and key packets are AES-GCM with an 8-byte counter in the nonce. Replays and tampered packets are dropped. The two directions use different keys, so a phone packet cannot be reflected at the phone.
-5. A 32-byte long-term key from that handshake is stored in the Keychain (`app.trackpadmode.link`). The next connection does a fresh X25519 exchange authenticated by that key, and does not ask for the code. Session keys are not written to disk, so a later theft of the Keychain key does not decrypt an old capture.
+1. The phone offers a handshake. On iOS 26 and macOS 26 the offer carries an X-Wing public key (`XWingMLKEM768X25519`, ML-KEM-768 combined with X25519) and an X25519 public key. On an older OS it carries the X25519 key only. CryptoKit does this on Apple. Tests use the same API from swift-crypto.
+2. The Mac picks the mode. If both sides advertise X-Wing, the Mac encapsulates to that public key and the phone decapsulates. The shared secret is the X-Wing secret. If either side does not advertise X-Wing, both use the X25519 keys. A side that advertised X-Wing will not finish the handshake on X25519 with a peer that also advertised it.
+3. Both derive a 6-digit short authentication string from the shared secret and a transcript, with HKDF-SHA256. The transcript is labeled `trackpad-xwing-v1` or `trackpad-x25519-v1` and binds the public keys, the X-Wing ciphertext when that mode is used, and the two identities. The Mac shows the digits. The person types them on the phone. The digits are compared locally and are not a field in any packet.
+4. Each side then sends a 16-byte HMAC over that transcript. A mismatched code, or a substituted key, fails this check.
+5. Pointer and key packets are AES-GCM with an 8-byte counter in the nonce. Replays and tampered packets are dropped. The two directions use different keys, so a phone packet cannot be reflected at the phone.
+6. A 32-byte long-term key from that handshake is stored in the Keychain (`app.trackpadmode.link`). The next connection does a fresh exchange in the same mode, authenticated by that key, and does not ask for the code. Session keys are not written to disk, so a later theft of the Keychain key does not decrypt an old capture.
 
 Hello packets (the device name) stay in the clear so you can see which Mac you reached before trusting it. Everything after the confirm is sealed.
+
+### Security / post-quantum status
+
+The pairing key agreement is post-quantum only when both devices are on iOS 26 or macOS 26 (or newer) and both complete X-Wing. X-Wing is CryptoKit's `XWingMLKEM768X25519`: ML-KEM-768 combined with X25519. Session keys and the long-term key are then derived from that shared secret with HKDF-SHA256.
+
+These parts are not post-quantum:
+
+- The classical X25519 fallback, used when either device is on an older OS. Both sides log `pairing: classical X25519 fallback, NOT post-quantum`. If the peer's message does not advertise X-Wing, X25519 is allowed. An on-path change that removes that advertisement is not distinguished from an older OS; the 6-digit code still has to match. A message that does advertise X-Wing cannot complete on X25519.
+- The 6-digit code and the HMAC that checks it. That is a short authentication string, not a signature. This handshake does not use ML-DSA or any other post-quantum signature.
+- The Keychain key is 32 bytes from HKDF. The next handshake is authenticated with an HMAC under that key, which is classical.
+- AES-GCM on the packets.
+- The transports. Pairing and input run over UDP (Bonjour `_glasstap._udp` on port 49710, or a host and port you type) or over a custom BLE GATT service. That GATT link is the app's own packets, not Bluetooth pairing, and the link layer is not post-quantum.
+
+Hybrid mode is unit-tested only. It has not been run on a device.
 
 ### Bluetooth and the HID question
 
@@ -129,7 +144,7 @@ swift test
 open iPhoneTrackpadMode.xcodeproj
 ```
 
-`swift test` runs the shared core (packets, pairing, the X25519 handshake, AES-GCM, gestures). The apps need Xcode.
+`swift test` runs the shared core (packets, pairing, the X-Wing and X25519 handshakes, AES-GCM, gestures). The apps need Xcode.
 
 1. Open the project. Select the **MacHelper** scheme and run it on your Mac. Allow incoming connections and Bluetooth if asked. The helper listens on UDP **49710** and scans for the custom GATT service.
 2. Grant **Accessibility** to Trackpad Helper (System Settings → Privacy & Security → Accessibility). The menu item says whether it is on. Without it, `CGEvent` posts do not move the cursor in other apps.
